@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# PreToolUse hook for the cloud-worker and cloud-reviewer agents.
+# Blocks Bash commands that would change production. See policies/production-gate.md.
+#   prod-guard.sh worker    - may commit and push ce/* branches, open draft PRs
+#   prod-guard.sh reviewer  - read-only: also blocks commits, pushes and PR writes
+# Exit 2 = block (stderr is shown to the agent). Exit 0 = allow.
+set -uo pipefail
+
+mode="${1:-worker}"
+cmd="$(jq -r '.tool_input.command // empty' 2>/dev/null)"
+[ -z "$cmd" ] && exit 0
+
+# Canary: a guarded agent runs this first and must see it BLOCKED, which proves the hook is active.
+case "$cmd" in *prod-guard-canary*) echo "BLOCKED by prod-guard ($mode): canary OK, guard is active" >&2; exit 2 ;; esac
+
+block() {
+  echo "BLOCKED by prod-guard ($mode): $1" >&2
+  echo "Workers and reviewers never change production. Record what should run in your report; the orchestrator asks the owner." >&2
+  exit 2
+}
+
+# Normalise: one line, squeeze spaces. Check each piece of a compound command.
+flat="$(printf '%s' "$cmd" | tr '\n' ' ' | tr -s ' ')"
+IFS=$'\n' read -r -d '' -a parts < <(printf '%s' "$flat" | sed -E 's/(&&|\|\||;|\|)/\n/g' && printf '\0')
+
+for p in "${parts[@]}"; do
+  p="$(printf '%s' "$p" | sed -E 's/^[[:space:]]+//; s/^(sudo|env [^ ]+=[^ ]+|[A-Z_]+=[^ ]+)[[:space:]]+//')"
+
+  # --- Cloudflare ---------------------------------------------------------
+  if printf '%s' "$p" | grep -qE '(^|/| )(npx |bunx |pnpm (dlx |exec )?)?wrangler( |$)'; then
+    printf '%s' "$p" | grep -qE 'wrangler +deploy.*--dry-run' && continue
+    printf '%s' "$p" | grep -qE 'wrangler +(deploy|publish|delete|rollback)( |$)' && block "wrangler production deploy/delete/rollback"
+    printf '%s' "$p" | grep -qE 'wrangler +versions +deploy' && block "wrangler versions deploy shifts production traffic"
+    printf '%s' "$p" | grep -qE 'wrangler +secret +(put|delete|bulk)' && block "changing Worker secrets"
+    printf '%s' "$p" | grep -qE 'wrangler +(d1|kv|r2|queues|vectorize)' && printf '%s' "$p" | grep -qE -- '--remote|(create|delete|put|execute|migrations +apply|bulk|object +(put|delete))' \
+      && ! printf '%s' "$p" | grep -qE -- '--local' && block "writing to remote Cloudflare data"
+  fi
+  if printf '%s' "$p" | grep -qE '^cf( |$)'; then
+    printf '%s' "$p" | grep -qiE '(^| )(deploy|delete|create|update|edit|put|patch|purge|import|rollback|set)( |$)' && block "cf CLI write"
+  fi
+  if printf '%s' "$p" | grep -qE '(^| )netlify( |$)'; then
+    printf '%s' "$p" | grep -qE 'deploy.*--prod|(^| )(env:set|env:unset|sites:delete|link)' && block "Netlify production change"
+  fi
+
+  # --- AWS ----------------------------------------------------------------
+  if printf '%s' "$p" | grep -qE '(^| )sam( |$)'; then
+    printf '%s' "$p" | grep -qE 'sam +(deploy|delete|sync)' && block "sam deploy/delete/sync"
+  fi
+  if printf '%s' "$p" | grep -qE '(^| )aws( |$)'; then
+    # Change sets are the IaC equivalent of a plan: allowed.
+    printf '%s' "$p" | grep -qE 'cloudformation +(create|describe|delete|list)-change-set' && continue
+    printf '%s' "$p" | grep -qE 'cloudformation +(deploy|execute-change-set|create-stack|update-stack|delete-stack|cancel-update-stack|continue-update-rollback|update-termination-protection)' && block "CloudFormation stack change"
+    # Buckets hold user images, so copying out is blocked too.
+    printf '%s' "$p" | grep -qE 'aws +s3 +(cp|mv|rm|sync|mb|rb|presign)' && block "S3 object copy/write"
+    # Reading user data is not allowed either.
+    printf '%s' "$p" | grep -qE 'dynamodb +(scan|query|get-item|batch-get-item|execute-statement)|s3api +get-object|secretsmanager +get-secret-value|ssm +get-parameters?( |$).*--with-decryption' && block "reading user data or secrets"
+    printf '%s' "$p" | grep -qE 'aws +[a-z0-9-]+ +(create|delete|put|update|modify|attach|detach|remove|terminate|run|start|stop|invoke|publish|tag|untag|execute|deploy|set|add|associate|disassociate|reboot|restore|enable|disable|admin|reset|rotate|import|register|deregister|revoke|authorize|change|copy|replace|upload|send)' && block "AWS write API"
+  fi
+
+  # --- Git / GitHub -------------------------------------------------------
+  if printf '%s' "$p" | grep -qE '(^| )git( |$)'; then
+    printf '%s' "$p" | grep -qE 'git +push.*(--force|-f( |$)|--mirror|--delete|--all|--tags| :)' && block "force/delete push"
+    if printf '%s' "$p" | grep -qE 'git +push'; then
+      [ "$mode" = reviewer ] && block "reviewer cannot push"
+      printf '%s' "$p" | grep -qE 'git +push( +-[^ ]+)* +[^ -][^ ]* +(HEAD:)?(refs/heads/)?ce/[^ ]+ *$' || block "workers may only push ce/* branches, named explicitly: git push origin ce/<id>"
+    fi
+    [ "$mode" = reviewer ] && printf '%s' "$p" | grep -qE 'git +(commit|merge|rebase|reset --hard|tag|cherry-pick|am|apply)' && block "reviewer is read-only"
+  fi
+  if printf '%s' "$p" | grep -qE '(^| )gh( |$)'; then
+    printf '%s' "$p" | grep -qE 'gh +pr +merge|gh +workflow +(run|enable|disable)|gh +run +(rerun|cancel)|gh +release +(create|delete|edit|upload)|gh +secret|gh +variable +(set|delete)|gh +repo +(delete|edit|archive|rename)|gh +api.*(-X|--method) *(PUT|POST|PATCH|DELETE)' && block "GitHub action that can deploy or change repo settings"
+    [ "$mode" = reviewer ] && printf '%s' "$p" | grep -qE 'gh +(pr|issue) +(create|edit|comment|review|close|reopen|ready)' && block "reviewer is read-only; the orchestrator posts the review"
+    printf '%s' "$p" | grep -qE 'gh +pr +ready' && block "only the orchestrator marks a PR ready after APPROVE"
+  fi
+
+  # --- Raw HTTP (curl / wget / httpie / fetch scripts) ----------------------
+  # Writes are allowed only to local dev servers and preview hosts (*.workers.dev, *.netlify.app deploy previews).
+  if printf '%s' "$p" | grep -qE '(^| )(curl|wget|http|https|xh)( |$)'; then
+    if printf '%s' "$p" | grep -qiE -- '(-X|--request) *(POST|PUT|PATCH|DELETE)|(^| )(-d|--data[a-z-]*|-F|--form|--json|-T|--upload-file|--post-data|--post-file|--method=(POST|PUT|PATCH|DELETE))( |=|$)|(^| )(http|https|xh) +(POST|PUT|PATCH|DELETE)( |$)'; then
+      hosts="$(printf '%s' "$p" | grep -oE 'https?://[^/ "'"'"']+' | sed -E 's|https?://||; s|:[0-9]+$||')"
+      [ -z "$hosts" ] && block "HTTP write with no visible URL"
+      for h in $hosts; do
+        printf '%s' "$h" | grep -qE '^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$|\.workers\.dev$|--[a-z0-9-]+\.netlify\.app$' \
+          || block "HTTP write to $h (only localhost and preview hosts are allowed)"
+      done
+    fi
+  fi
+done
+exit 0

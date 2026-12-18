@@ -1,0 +1,8 @@
+{
+  "name": "marketing",
+  "version": "1.0.2",
+  "description": "Marketing front door, competitive research and social posting. Standards, brand profiles and the research library live in the marketing repo (MARKETING_HOME).",
+  "author": {
+    "name": "Chris Blair"
+  }
+}
