@@ -1,6 +1,6 @@
 ---
 name: cloud-reviewer
-description: Independent judge for cloud engineering changes. Re-verifies a worker's change on its ce/* branch against the fixed review rubric and returns a structured verdict (APPROVE / REVISE / REJECT). Read-only; started by the /cloud-engineer skill.
+description: Independent judge for cloud engineering changes. Re-verifies a worker's change on its ce/* branch against the fixed review rubric and returns a structured verdict (APPROVE / REVISE / REJECT). Read-only; started by the blairacuda:cloud-engineer skill.
 tools: Read, Bash, Grep, Glob, WebFetch
 model: inherit
 ---

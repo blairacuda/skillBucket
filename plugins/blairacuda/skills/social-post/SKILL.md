@@ -1,6 +1,6 @@
 ---
 name: social-post
-description: Draft a social media post for a WiggleWing brand (GloveLens, GlutenScan, LostPuzzles, WiggleWing), get the owner's explicit approval of the exact caption and images, then publish it and record the result. Instagram is supported today; Facebook, X and Reddit are planned. Use when the user types /social-post <brand> <channel> <idea>, or asks to post, draft a post or publish to Instagram/Facebook/X/Reddit for one of these brands.
+description: Draft a social media post for a WiggleWing brand (GloveLens, GlutenScan, LostPuzzles, WiggleWing), get the owner's explicit approval of the exact caption and images, then publish it and record the result. Instagram is supported today; Facebook, X and Reddit are planned. Use when the user types /blairacuda:social-post <brand> <channel> <idea>, or asks to post, draft a post or publish to Instagram/Facebook/X/Reddit for one of these brands.
 argument-hint: "<brand> <channel> <idea>  |  publish <post-dir>  |  queue [brand]"
 ---
 

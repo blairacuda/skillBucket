@@ -1,6 +1,6 @@
 ---
 name: marketing
-description: Front door for any marketing question or task for WiggleWing, GloveLens, GlutenScan or LostPuzzles. Loads the studio's marketing standards (channels, voice, imagery, logos, research, approval, secrets) and the brand profile, answers or does the work, and saves the result in the right repo. Use when the user types /marketing <question>, or asks about positioning, copy, taglines, social media, App Store listings, launch plans, logos or brand voice for any of these brands, from any repo.
+description: Front door for any marketing question or task for WiggleWing, GloveLens, GlutenScan or LostPuzzles. Loads the studio's marketing standards (channels, voice, imagery, logos, research, approval, secrets) and the brand profile, answers or does the work, and saves the result in the right repo. Use when the user types /blairacuda:marketing <question>, or asks about positioning, copy, taglines, social media, App Store listings, launch plans, logos or brand voice for any of these brands, from any repo.
 argument-hint: "<question or task> [--brand glovelens|glutenscan|lostpuzzles|wigglewing]"
 ---
 
@@ -16,8 +16,8 @@ Always read `MK_HOME/CLAUDE.md`, `standards/README.md` and `inventory/brands.yam
 | Images, screenshots, ad creative | `standards/imagery.md`, `standards/channels.md` |
 | Logos, icons, profile pictures | `standards/logos.md` |
 | Social accounts, which platform, specs | `standards/channels.md` |
-| Research, competitors, market | `standards/research.md` and route to `/competitive-research` |
-| Posting anything | `standards/approval.md` and route to `/social-post` |
+| Research, competitors, market | `standards/research.md` and route to the `blairacuda:competitive-research` skill |
+| Posting anything | `standards/approval.md` and route to the `blairacuda:social-post` skill |
 | Tokens, API keys | `standards/secrets.md` |
 
 ## 2. Work out the brand
@@ -25,9 +25,9 @@ Use `--brand` if given. Otherwise, if the current directory is inside a brand's 
 
 ## 3. Do the work
 - Visual work (colors, fonts, templates, logos) uses the `wigglewing-design-system` skill and the design-system repo. Don't invent visual rules here.
-- Research and competitor questions: run `/competitive-research`.
-- Posts: run `/social-post`.
-- Website changes that deploy: hand off to `/cloud-engineer`.
+- Research and competitor questions: use the `blairacuda:competitive-research` skill.
+- Posts: use the `blairacuda:social-post` skill.
+- Website changes that deploy: hand off to the `blairacuda:cloud-engineer` skill.
 - If a standard doesn't cover the question, say so, give a recommendation, and offer to add it to the standard. Don't quietly invent policy.
 
 ## 4. Save the result where it belongs

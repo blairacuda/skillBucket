@@ -1,21 +1,12 @@
 {
   "name": "skillbucket",
-  "owner": {
-    "name": "Chris Blair"
-  },
-  "description": "WiggleWing studio skills: shared, versioned procedures so every Claude session does the same task the same way.",
+  "owner": { "name": "Chris Blair" },
+  "description": "Chris Blair's studio skills: shared, versioned procedures so every Claude session does the same task the same way.",
   "plugins": [
     {
-      "name": "cloud-engineer",
-      "source": "./plugins/cloud-engineer",
-      "description": "Worker -> independent reviewer loop for cloud changes, with a prod-guard hook and an owner gate before production.",
-      "category": "operations"
-    },
-    {
-      "name": "marketing",
-      "source": "./plugins/marketing",
-      "description": "Marketing front door, competitive research and social posting for WiggleWing, GloveLens, GlutenScan and LostPuzzles.",
-      "category": "marketing"
+      "name": "blairacuda",
+      "source": "./plugins/blairacuda",
+      "description": "All studio skills under one namespace: blairacuda:cloud-engineer, blairacuda:marketing, blairacuda:competitive-research, blairacuda:social-post, plus the cloud-worker / cloud-reviewer agents and the prod-guard hook."
     }
   ]
 }

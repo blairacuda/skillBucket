@@ -1,0 +1,6 @@
+{
+  "name": "blairacuda",
+  "version": "2.0.0",
+  "description": "Chris Blair's studio skills: cloud-engineer (worker -> reviewer loop with prod-guard), marketing, competitive-research and social-post. Data lives in the cloudEngineer and marketing repos.",
+  "author": { "name": "Chris Blair" }
+}

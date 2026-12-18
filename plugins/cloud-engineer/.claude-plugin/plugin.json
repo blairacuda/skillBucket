@@ -1,8 +1,0 @@
-{
-  "name": "cloud-engineer",
-  "version": "1.0.2",
-  "description": "Worker -> independent reviewer loop for cloud changes, with a prod-guard hook and an owner gate before production. Process data lives in the cloudEngineer repo (CLOUD_ENGINEER_HOME).",
-  "author": {
-    "name": "Chris Blair"
-  }
-}

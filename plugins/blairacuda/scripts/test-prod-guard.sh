@@ -43,8 +43,8 @@ t BLOCK worker "echo prod-guard-canary";                 t BLOCK reviewer "echo 
 # dispatcher: picks mode from agent_type, ignores everyone else
 d(){ exp=$1; agent=$2; shift 2; jq -n --arg c "$*" --arg a "$agent" '{agent_type:$a,tool_input:{command:$c}}' | ./guard-dispatch.sh 2>/dev/null; rc=$?
   r=$([ $rc = 2 ] && echo BLOCK || echo allow); [ "$r" = "$exp" ] || { echo "FAIL dispatch expected $exp ($agent): $*"; fail=1; }; }
-d BLOCK cloud-engineer:cloud-worker npx wrangler deploy;  d BLOCK cloud-worker npx wrangler deploy
-d BLOCK cloud-engineer:cloud-reviewer git commit -m x;    d allow cloud-engineer:cloud-worker git commit -m x
+d BLOCK blairacuda:cloud-worker npx wrangler deploy;  d BLOCK cloud-worker npx wrangler deploy
+d BLOCK blairacuda:cloud-reviewer git commit -m x;    d allow blairacuda:cloud-worker git commit -m x
 d allow "" npx wrangler deploy;                           d allow general-purpose npx wrangler deploy
-d BLOCK cloud-engineer:cloud-worker "echo prod-guard-canary"
+d BLOCK blairacuda:cloud-worker "echo prod-guard-canary"
 [ $fail = 0 ] && echo "prod-guard: all tests passed"; exit $fail

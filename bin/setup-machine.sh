@@ -14,6 +14,5 @@ for l in skills/cloud-engineer skills/marketing skills/competitive-research skil
   [ -L "$HOME/.claude/$l" ] && rm "$HOME/.claude/$l" && echo "removed old link ~/.claude/$l"
 done
 claude plugin marketplace add "$ORG/skillBucket" 2>/dev/null || claude plugin marketplace update skillbucket
-claude plugin install cloud-engineer@skillbucket
-claude plugin install marketing@skillbucket
+claude plugin install blairacuda@skillbucket
 echo "Done. Restart Claude Code."

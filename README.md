@@ -4,9 +4,10 @@ The studio's skill library and Claude Code plugin marketplace. Every task with a
 
 ```
 skillBucket (marketplace "skillbucket")
-├── plugins/cloud-engineer   /cloud-engineer + cloud-worker / cloud-reviewer agents + prod-guard hook
-│                            data: ~/projects/cloudEngineer  (policies, inventory, changes/, CHANGELOG)
-└── plugins/marketing        /marketing, /competitive-research, /social-post
+└── plugins/blairacuda       one plugin, so everything is named blairacuda:<name>
+    ├── cloud-engineer       /blairacuda:cloud-engineer + blairacuda:cloud-worker / cloud-reviewer agents + prod-guard hook
+    │                        data: ~/projects/cloudEngineer  (policies, inventory, changes/, CHANGELOG)
+    └── marketing, competitive-research, social-post
                              data: ~/projects/marketing      (standards, brands, research/, studio/)
 ```
 
@@ -17,11 +18,10 @@ Everything comes from GitHub, so no particular computer needs to be on. On a new
 ```sh
 curl -fsSL https://raw.githubusercontent.com/blairacuda/skillBucket/main/bin/setup-machine.sh | bash
 ```
-That clones `blairacuda/cloudEngineer` and `blairacuda/marketing` into `~/projects` (the skills read them), removes old symlinked installs, adds this marketplace and installs both plugins. Restart Claude Code afterwards. By hand, it is:
+That clones `blairacuda/cloudEngineer` and `blairacuda/marketing` into `~/projects` (the skills read them), removes old symlinked installs, adds this marketplace and installs the plugin. Restart Claude Code afterwards. By hand, it is:
 ```sh
 claude plugin marketplace add blairacuda/skillBucket
-claude plugin install cloud-engineer@skillbucket
-claude plugin install marketing@skillbucket
+claude plugin install blairacuda@skillbucket
 ```
 
 **Update:** `claude plugin marketplace update skillbucket`, then `/reload-plugins` in each open session. Long-running sessions keep the version they loaded until you do this.
@@ -42,4 +42,4 @@ Upload the zip in claude.ai under Customize > Skills > Upload a skill. On a Team
 The authoring rules are in `CLAUDE.md`.
 
 ## The prod-guard
-Plugin agents can't carry their own hooks, so `plugins/cloud-engineer/hooks/hooks.json` runs `scripts/guard-dispatch.sh` on every Bash call. It applies `prod-guard.sh` only when the caller is `cloud-worker` (worker mode) or `cloud-reviewer` (read-only mode). Each agent's first command is `echo prod-guard-canary`. If that is not blocked, the agent returns `GUARD NOT ACTIVE` and the orchestrator stops. Tests: `plugins/cloud-engineer/scripts/test-prod-guard.sh`.
+Plugin agents can't carry their own hooks, so `plugins/blairacuda/hooks/hooks.json` runs `scripts/guard-dispatch.sh` on every Bash call. It applies `prod-guard.sh` only when the caller is `cloud-worker` (worker mode) or `cloud-reviewer` (read-only mode). Each agent's first command is `echo prod-guard-canary`. If that is not blocked, the agent returns `GUARD NOT ACTIVE` and the orchestrator stops. Tests: `plugins/blairacuda/scripts/test-prod-guard.sh`.

@@ -4,7 +4,7 @@ The studio's skill library and Claude Code plugin marketplace (`skillbucket`). S
 
 ## Layout
 - `.claude-plugin/marketplace.json`: the plugin list. Every folder in `plugins/` must be listed, and the other way round.
-- `plugins/<plugin>/`: one plugin per domain. `.claude-plugin/plugin.json` (with `version`), `skills/<name>/SKILL.md`, `agents/*.md`, `hooks/hooks.json`, `scripts/`.
+- `plugins/blairacuda/`: the one plugin, so every skill and agent is named `blairacuda:<name>`. Add new skills here; don't start a second plugin unless it needs a different namespace. `.claude-plugin/plugin.json` (with `version`), `skills/<name>/SKILL.md`, `agents/*.md`, `hooks/hooks.json`, `scripts/`.
 - `templates/skill/SKILL.md`: start every new skill from this.
 - `bin/validate.sh`: run before every commit.
 - `bin/build-claude-ai.sh <plugin>/<skill>`: zip a self-contained skill for claude.ai into `dist/claude-ai/`.
@@ -15,8 +15,8 @@ The studio's skill library and Claude Code plugin marketplace (`skillbucket`). S
 - Write steps as numbered, checkable actions with exact commands and exact output shapes. Leave no "use your judgment" where a rule exists.
 - Every gate on production, publishing or sending says plainly that it needs the owner's approval in the current session.
 - **Bump the plugin's `version`** in `plugin.json` on every change (patch for wording, minor for new steps or skills, major for changed outputs or gates). Installed sessions only pick up a new version, and `bin/validate.sh` fails if you forget.
-- Plugin agents ignore `hooks`, `mcpServers` and `permissionMode` in their frontmatter. Put hooks in the plugin's `hooks/hooks.json`, dispatch on `agent_type`, and add a canary the agent must see blocked (see `plugins/cloud-engineer/scripts/guard-dispatch.sh`).
-- Refer to plugin agents by their namespaced type, e.g. `subagent_type: "cloud-engineer:cloud-worker"`.
+- Plugin agents ignore `hooks`, `mcpServers` and `permissionMode` in their frontmatter. Put hooks in the plugin's `hooks/hooks.json`, dispatch on `agent_type`, and add a canary the agent must see blocked (see `plugins/blairacuda/scripts/guard-dispatch.sh`).
+- Refer to plugin agents by their namespaced type, e.g. `subagent_type: "blairacuda:cloud-worker"`, and to other skills as the `blairacuda:<skill>` skill.
 - A skill for claude.ai must be self-contained: everything it needs in its own folder (`references/`, `assets/`), with no local paths, CLIs, agents or AskUserQuestion. `bin/build-claude-ai.sh` refuses skills that break this.
 
 ## Releasing

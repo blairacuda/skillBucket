@@ -1,6 +1,6 @@
 ---
 name: competitive-research
-description: Run competitive, market, audience or channel research for a WiggleWing brand (GloveLens, GlutenScan, LostPuzzles, WiggleWing) following the studio research standard, and save it as a cited HTML report in the marketing repo's research library with a rebuilt index. Use when the user types /competitive-research <brand> [topic], or asks to research competitors, the market, pricing, reviews or what similar apps do.
+description: Run competitive, market, audience or channel research for a WiggleWing brand (GloveLens, GlutenScan, LostPuzzles, WiggleWing) following the studio research standard, and save it as a cited HTML report in the marketing repo's research library with a rebuilt index. Use when the user types /blairacuda:competitive-research <brand> [topic], or asks to research competitors, the market, pricing, reviews or what similar apps do.
 argument-hint: "<brand|studio> [topic or question] [--type competitive|market|audience|channel]"
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: cloud-worker
-description: Cloud engineer worker. Implements one change request on a ce/* branch of a target repo (AWS SAM, Cloudflare Workers, GitHub Actions, Netlify), tests it, and returns an evidence packet. Started by the /cloud-engineer skill; never deploys to production.
+description: Cloud engineer worker. Implements one change request on a ce/* branch of a target repo (AWS SAM, Cloudflare Workers, GitHub Actions, Netlify), tests it, and returns an evidence packet. Started by the blairacuda:cloud-engineer skill; never deploys to production.
 tools: Read, Write, Edit, Bash, Grep, Glob, WebFetch
 model: inherit
 ---
