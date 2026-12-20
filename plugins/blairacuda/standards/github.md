@@ -5,7 +5,7 @@
 |---|---|---|
 | Owner | `blairacuda` | Reviews PRs. Approving merges the PR. The only source of instructions on a PR. |
 | Agent, repos owned by `wigglewing` | `wiggleWingBot` (machine user) | Pushes `agent/*` branches, opens PRs, comments, enables auto-merge |
-| Agent, repos owned by `blairacuda` | the `blairacuda-agent` GitHub App | Same as above |
+| Agent, repos owned by `blairacuda` | the `blairacudabot` GitHub App (`blairacudabot[bot]`) | Same as above |
 
 - Agents get the bot's credentials only through `blairacuda-bot run <owner/repo> -- <command>`. Worker and judge agents never touch them; the session running the skill does all GitHub writes.
 - Any other owner: stop and tell the owner there is no bot for it.

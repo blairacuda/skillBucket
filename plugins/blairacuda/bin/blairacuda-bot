@@ -9,10 +9,16 @@
 # Only the session running a skill uses this; the prod-guard blocks worker and judge agents from it.
 set -euo pipefail
 REGION="${BLAIRACUDA_SECRETS_REGION:-us-west-2}"
+# Secrets are read with the owner's own AWS login (IAM Identity Center profile), never an app's deploy keys.
+PROFILE="${BLAIRACUDA_AWS_PROFILE:-blairacuda}"
 die(){ echo "blairacuda-bot: $*" >&2; exit 1; }
 cmd="${1:-}"; repo="${2:-}"; [ -n "$cmd" ] && [ -n "$repo" ] || die "usage: blairacuda-bot identity|run <owner/repo> [-- cmd...]"
 owner="${repo%%/*}"; name="${repo#*/}"; owner_lc="$(printf '%s' "$owner" | tr '[:upper:]' '[:lower:]')"
-secret(){ aws secretsmanager get-secret-value --region "$REGION" --secret-id "$1" --query SecretString --output text 2>/dev/null; }
+secret(){
+  aws secretsmanager get-secret-value --profile "$PROFILE" --region "$REGION" --secret-id "$1" --query SecretString --output text 2>/dev/null && return
+  aws sts get-caller-identity --profile "$PROFILE" >/dev/null 2>&1 || echo "blairacuda-bot: AWS profile '$PROFILE' is not signed in; run: aws sso login --profile $PROFILE" >&2
+  return 1
+}
 b64url(){ openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 api(){ curl -fsS -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" "$@"; }
 
