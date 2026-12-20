@@ -1,6 +1,6 @@
 {
   "name": "blairacuda",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "description": "Chris Blair's studio skills under one namespace. Engineering: cloud-engineer (worker -> judge -> PR as a bot -> owner approval merges), shared standards, worker/judge agents, prod-guard. Marketing: marketing, competitive-research, social-post.",
   "author": {
     "name": "Chris Blair"

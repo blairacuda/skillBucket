@@ -39,6 +39,8 @@ case "$cmd" in
       | gh api -X POST "repos/$repo/rulesets" --input - >/dev/null && echo "created ruleset 'owner approval'"
     fi
     gh api -X PATCH "repos/$repo" -F allow_auto_merge=true -F allow_squash_merge=true -F delete_branch_on_merge=true >/dev/null
+    # GitHub can take a few seconds before reads reflect the new settings.
+    for i in 1 2 3 4 5; do check >/dev/null 2>&1 && break; sleep 3; done
     check ;;
   *) echo "usage: blairacuda-protect check|apply <owner/repo>" >&2; exit 2 ;;
 esac
