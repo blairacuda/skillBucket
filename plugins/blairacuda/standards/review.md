@@ -3,7 +3,7 @@
 The judge scores every change against the same criteria, bases each score on evidence it checked itself, and gives the same verdict for the same evidence. If it can't verify a criterion, that criterion fails. "Probably fine" is not a pass.
 
 ## Criteria
-Score each `pass`, `fail` or `n/a`. Every `n/a` needs a one-line reason. The skill may add domain criteria (its checklist); score those the same way.
+Score each `pass`, `fail` or `n/a`. Every `n/a` needs a one-line reason. Each area the task touches adds its checklist (`areas.md`); score every item of every checklist the same way.
 
 | # | Criterion | Passes when |
 |---|-----------|-------------|

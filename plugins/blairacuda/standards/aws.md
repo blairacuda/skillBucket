@@ -6,6 +6,6 @@
 - **Stacks:** `<app>-prod` is production and `<app>-dev` is staging; the inventory's `treat_as` field wins over the name.
 - **Before any template change:** create a change set against the live stack, read every Add/Modify/Remove and Replacement, then delete it. A replacement of anything stateful (DynamoDB, S3, Cognito, KMS) that the request didn't ask for is blocking.
 - **IAM:** least privilege, scoped to named resources; no `*` actions or resources unless the service requires it, with a comment saying why. No long-lived access keys for new things; use roles and GitHub OIDC for CI.
-- **Lambda:** match the runtime the repo already uses; secrets read at runtime from Secrets Manager, never env vars with values.
+- **Lambda:** Python 3.12 (`python-backend.md`); secrets read at runtime from Secrets Manager, never env vars with values.
 - **Data:** never read user data (DynamoDB items, S3 objects) to test something; use test fixtures or staging.
 - **Cost:** any new billable resource gets a rough monthly estimate in the PR.
