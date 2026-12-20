@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# PreToolUse hook for the cloud-worker and cloud-reviewer agents.
-# Blocks Bash commands that would change production. See policies/production-gate.md.
-#   prod-guard.sh worker    - may commit and push ce/* branches, open draft PRs
-#   prod-guard.sh reviewer  - read-only: also blocks commits, pushes and PR writes
+# PreToolUse hook for the blairacuda:worker and blairacuda:judge agents.
+# Blocks Bash commands that would change production or act on GitHub. See standards/github.md and deploy.md.
+#   prod-guard.sh worker    - may edit and commit locally; no pushes, GitHub writes, credentials or deploys
+#   prod-guard.sh reviewer  - read-only: also blocks commits and other history changes
 # Exit 2 = block (stderr is shown to the agent). Exit 0 = allow.
 set -uo pipefail
 
@@ -15,7 +15,7 @@ case "$cmd" in *prod-guard-canary*) echo "BLOCKED by prod-guard ($mode): canary 
 
 block() {
   echo "BLOCKED by prod-guard ($mode): $1" >&2
-  echo "Workers and reviewers never change production. Record what should run in your report; the orchestrator asks the owner." >&2
+  echo "Workers and judges never change production or GitHub. Put what should happen under Owner actions in your report." >&2
   exit 2
 }
 
@@ -57,19 +57,21 @@ for p in "${parts[@]}"; do
     printf '%s' "$p" | grep -qE 'aws +[a-z0-9-]+ +(create|delete|put|update|modify|attach|detach|remove|terminate|run|start|stop|invoke|publish|tag|untag|execute|deploy|set|add|associate|disassociate|reboot|restore|enable|disable|admin|reset|rotate|import|register|deregister|revoke|authorize|change|copy|replace|upload|send)' && block "AWS write API"
   fi
 
+  # --- Credentials ---------------------------------------------------------
+  # Only the session running the skill acts as the bot; agents never touch tokens or repo rules.
+  printf '%s' "$p" | grep -qE '(^|/| )blairacuda-(bot|protect)( |$)' && block "bot credentials and repo rules are for the skill's session only"
+  printf '%s' "$p" | grep -qE '(^| )gh +auth +(token|login|switch|refresh|setup-git)' && block "GitHub credentials"
+  printf '%s' "$p" | grep -qE 'GH_TOKEN|GITHUB_TOKEN' && block "GitHub tokens"
+
   # --- Git / GitHub -------------------------------------------------------
+  # Agents commit locally; the skill's session pushes and opens the PR as the bot after the judge approves.
   if printf '%s' "$p" | grep -qE '(^| )git( |$)'; then
-    printf '%s' "$p" | grep -qE 'git +push.*(--force|-f( |$)|--mirror|--delete|--all|--tags| :)' && block "force/delete push"
-    if printf '%s' "$p" | grep -qE 'git +push'; then
-      [ "$mode" = reviewer ] && block "reviewer cannot push"
-      printf '%s' "$p" | grep -qE 'git +push( +-[^ ]+)* +[^ -][^ ]* +(HEAD:)?(refs/heads/)?ce/[^ ]+ *$' || block "workers may only push ce/* branches, named explicitly: git push origin ce/<id>"
-    fi
-    [ "$mode" = reviewer ] && printf '%s' "$p" | grep -qE 'git +(commit|merge|rebase|reset --hard|tag|cherry-pick|am|apply)' && block "reviewer is read-only"
+    printf '%s' "$p" | grep -qE 'git( +-[Cc] +[^ ]+)* +push' && block "agents never push; the skill pushes as the bot after the judge approves"
+    [ "$mode" = reviewer ] && printf '%s' "$p" | grep -qE 'git( +-[Cc] +[^ ]+)* +(commit|merge|rebase|reset --hard|tag|cherry-pick|am|apply|stash|restore|checkout +--? )' && block "judge is read-only"
+    printf '%s' "$p" | grep -qE 'git( +-[Cc] +[^ ]+)* +config( +--[a-z]+)* +user\.' && block "agents don't change the commit identity"
   fi
   if printf '%s' "$p" | grep -qE '(^| )gh( |$)'; then
-    printf '%s' "$p" | grep -qE 'gh +pr +merge|gh +workflow +(run|enable|disable)|gh +run +(rerun|cancel)|gh +release +(create|delete|edit|upload)|gh +secret|gh +variable +(set|delete)|gh +repo +(delete|edit|archive|rename)|gh +api.*(-X|--method) *(PUT|POST|PATCH|DELETE)' && block "GitHub action that can deploy or change repo settings"
-    [ "$mode" = reviewer ] && printf '%s' "$p" | grep -qE 'gh +(pr|issue) +(create|edit|comment|review|close|reopen|ready)' && block "reviewer is read-only; the orchestrator posts the review"
-    printf '%s' "$p" | grep -qE 'gh +pr +ready' && block "only the orchestrator marks a PR ready after APPROVE"
+    printf '%s' "$p" | grep -qE 'gh +(pr|issue) +(create|edit|comment|review|close|reopen|ready|merge|lock|delete)|gh +workflow +(run|enable|disable)|gh +run +(rerun|cancel)|gh +release +(create|delete|edit|upload)|gh +secret|gh +variable +(set|delete)|gh +repo +(create|delete|edit|archive|rename|fork)|gh +api.*(-X|--method) *(PUT|POST|PATCH|DELETE)|gh +api.*(-f|-F|--field|--raw-field|--input)( |=)' && block "GitHub writes are for the skill's session only"
   fi
 
   # --- Raw HTTP (curl / wget / httpie / fetch scripts) ----------------------

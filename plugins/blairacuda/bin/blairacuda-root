@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Print the installed plugin's root, so skills can find standards/ and scripts/.
+cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")/.." && pwd

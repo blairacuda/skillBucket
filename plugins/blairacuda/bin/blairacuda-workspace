@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Per-task worktree: blairacuda-workspace <owner/repo> <branch>   -> prints the worktree path
+# One base clone per repo in ~/.blairacuda/work/<owner>__<repo>/base, one worktree per branch beside it.
+# New branches are cut from an up-to-date default branch; an existing remote branch (a PR) is resumed.
+# Commits in the worktree are authored by the repo owner's bot identity. Safe to re-run.
+set -euo pipefail
+repo="${1:?owner/repo required}"; branch="${2:?branch required}"
+root="${BLAIRACUDA_WORK:-$HOME/.blairacuda/work}/${repo//\//__}"; base="$root/base"; wt="$root/${branch//\//__}"
+[ -d "$base/.git" ] || { mkdir -p "$root"; gh repo clone "$repo" "$base" -- --quiet >&2; }
+git -C "$base" fetch --quiet --prune origin
+default="$(git -C "$base" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')" || true
+[ -n "$default" ] || { git -C "$base" remote set-head origin --auto >/dev/null; default="$(git -C "$base" symbolic-ref --short refs/remotes/origin/HEAD | sed 's|^origin/||')"; }
+if [ ! -d "$wt" ]; then
+  if git -C "$base" show-ref --quiet "refs/remotes/origin/$branch"; then
+    git -C "$base" worktree add --quiet -B "$branch" "$wt" "origin/$branch" >&2
+  elif git -C "$base" show-ref --quiet "refs/heads/$branch"; then
+    git -C "$base" worktree add --quiet "$wt" "$branch" >&2
+  else
+    git -C "$base" worktree add --quiet -b "$branch" "$wt" "origin/$default" >&2
+  fi
+else
+  git -C "$wt" checkout --quiet "$branch" 2>/dev/null || true
+  git -C "$wt" merge --quiet --ff-only "origin/$branch" 2>/dev/null || true
+fi
+IFS=$'\t' read -r bname bemail < <(blairacuda-bot identity "$repo")
+git -C "$wt" config user.name "$bname"; git -C "$wt" config user.email "$bemail"
+git -C "$wt" config blairacuda.base "origin/$default"
+echo "$wt"

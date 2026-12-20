@@ -5,10 +5,12 @@ The studio's skill library and Claude Code plugin marketplace. Every task with a
 ```
 skillBucket (marketplace "skillbucket")
 └── plugins/blairacuda       one plugin, so everything is named blairacuda:<name>
-    ├── cloud-engineer       /blairacuda:cloud-engineer + blairacuda:cloud-worker / cloud-reviewer agents + prod-guard hook
-    │                        data: ~/projects/cloudEngineer  (policies, inventory, changes/, CHANGELOG)
-    └── marketing, competitive-research, social-post
-                             data: ~/projects/marketing      (standards, brands, research/, studio/)
+    ├── skills/cloud-engineer       /blairacuda:cloud-engineer   (reads ~/projects/cloudEngineer/inventory only)
+    ├── skills/marketing, competitive-research, social-post   (data: ~/projects/marketing)
+    ├── agents/worker, judge        shared by every engineering skill
+    ├── standards/                  engineering standards, read on demand (github, testing, secrets, aws, …)
+    ├── bin/blairacuda-*            bot identity, worktrees, branch protection (on PATH when installed)
+    └── hooks + scripts/            prod-guard for the worker and judge
 ```
 
 The procedures (skills, agents, hooks) live here. The data each one reads and writes stays in its own repo.
@@ -42,4 +44,20 @@ Upload the zip in claude.ai under Customize > Skills > Upload a skill. On a Team
 The authoring rules are in `CLAUDE.md`.
 
 ## The prod-guard
-Plugin agents can't carry their own hooks, so `plugins/blairacuda/hooks/hooks.json` runs `scripts/guard-dispatch.sh` on every Bash call. It applies `prod-guard.sh` only when the caller is `cloud-worker` (worker mode) or `cloud-reviewer` (read-only mode). Each agent's first command is `echo prod-guard-canary`. If that is not blocked, the agent returns `GUARD NOT ACTIVE` and the orchestrator stops. Tests: `plugins/blairacuda/scripts/test-prod-guard.sh`.
+Plugin agents can't carry their own hooks, so `plugins/blairacuda/hooks/hooks.json` runs `scripts/guard-dispatch.sh` on every Bash call. It applies `prod-guard.sh` only when the caller is `blairacuda:worker` (may edit and commit locally; no pushes, GitHub writes, credentials or deploys) or `blairacuda:judge` (read-only). Each agent's first command is `echo prod-guard-canary`. If that is not blocked, the agent returns `GUARD NOT ACTIVE` and the skill stops. Tests: `plugins/blairacuda/scripts/test-prod-guard.sh`.
+
+## How engineering changes flow
+```
+task (or PR follow-up)
+  └─► blairacuda:worker   edits + tests in ~/.blairacuda/work/<repo>/agent__<slug>, commits locally, returns the PR body
+  └─► blairacuda:judge    fresh agent, re-runs checks, scores standards/review.md + the skill's checklist.md
+        REVISE → worker again (up to 3 rounds)     REJECT / out of rounds → draft PR "[needs owner]"
+  └─► APPROVE → the bot pushes, opens the PR, posts the judge's review, requests blairacuda, enables auto-merge
+  └─► blairacuda approves on GitHub → merges → the repo's workflow deploys
+```
+| Repo owner | Agent acts as | Credentials |
+|---|---|---|
+| `wigglewing` | `wiggleWingBot` | Secrets Manager `blairacuda/github/wigglewingbot` (falls back to `gh auth token --user wiggleWingBot`) |
+| `blairacuda` | `blairacuda-agent[bot]` GitHub App | Secrets Manager `blairacuda/github/agent-app` (`{"app_id", "private_key"}`) |
+
+Auto-merge is only switched on where `blairacuda-protect check <owner/repo>` passes. `blairacuda-protect apply <owner/repo>` (run as the owner) adds the ruleset: 1 approval, approvals dismissed on push, latest push must be approved, no force-push or deletion, no bypass. After that nobody, including the owner, pushes straight to `main`.

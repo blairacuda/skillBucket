@@ -16,18 +16,25 @@ t allow worker aws cloudformation describe-stacks --stack-name s
 t BLOCK worker aws lambda update-function-code --function-name x
 t BLOCK worker aws dynamodb scan --table-name t;          t BLOCK worker aws s3 cp s3://b/x .
 t allow worker aws logs tail /aws/lambda/x --since 1h;    t BLOCK worker aws iam attach-role-policy --role-name x
-t allow worker git push -u origin ce/20261109-x;          t allow worker git push origin HEAD:ce/x
-t BLOCK worker git push origin main;                      t BLOCK worker git push
-t BLOCK worker git push --force origin ce/x;              t BLOCK worker git push origin ce/x main
-t allow worker gh pr create --draft --title x --body y;   t BLOCK worker gh pr merge 3 --squash
+t BLOCK worker git push -u origin agent/x;               t BLOCK worker git -C /w/x push origin agent/x
+t BLOCK worker git push origin main;                      t BLOCK worker git -c a=b push
+t allow worker git -C /w/x commit -m "push fix";          t allow worker git -C /w/x add -A
+t BLOCK worker git -C /w/x config user.email x@y;         t allow worker git -C /w/x config --get blairacuda.base
+t BLOCK worker gh pr create --draft --title x --body y;   t BLOCK worker gh pr merge 3 --squash
 t BLOCK worker gh pr ready 3;                             t BLOCK worker gh workflow run deploy.yml
+t BLOCK worker gh pr comment 3 --body x;                  t allow worker gh pr view 3 --json reviews
 t BLOCK worker gh api -X PUT repos/a/b/branches/main/protection
-t allow worker gh api repos/a/b/actions/runs
+t BLOCK worker gh api repos/a/b/issues -f title=x;        t allow worker gh api repos/a/b/actions/runs
+t BLOCK worker blairacuda-bot run a/b -- gh pr create;    t BLOCK worker /x/bin/blairacuda-bot identity a/b
+t BLOCK worker blairacuda-protect apply a/b;              t BLOCK reviewer blairacuda-protect check a/b
+t BLOCK worker gh auth token;                             t BLOCK worker 'echo $GH_TOKEN'
+t allow worker blairacuda-root
 t BLOCK worker cf dns records delete --zone x;            t allow worker cf dns records list --zone x
 t BLOCK worker netlify deploy --prod
 t BLOCK reviewer git commit -m x;                         t BLOCK reviewer git push origin ce/x
 t BLOCK reviewer gh pr comment 3 --body x;                t allow reviewer gh pr diff 3
-t allow reviewer "npm test && pytest tests/unit";         t allow reviewer git checkout --detach origin/ce/x
+t allow reviewer "npm test && pytest tests/unit";         t allow reviewer git -C /w/x diff origin/main...HEAD
+t BLOCK reviewer git -C /w/x commit -m x;                 t BLOCK reviewer git -C /w/x stash
 t BLOCK worker curl -X POST https://api.resend.com/domains -H "Authorization: Bearer x" -d '{}'
 t BLOCK worker curl -s https://api.cloudflare.com/client/v4/zones/z/dns_records --json '{"type":"TXT"}'
 t BLOCK worker curl -d email=a@b.c https://abc123defg.execute-api.us-west-2.amazonaws.com/Prod/waitlist
@@ -43,8 +50,9 @@ t BLOCK worker "echo prod-guard-canary";                 t BLOCK reviewer "echo 
 # dispatcher: picks mode from agent_type, ignores everyone else
 d(){ exp=$1; agent=$2; shift 2; jq -n --arg c "$*" --arg a "$agent" '{agent_type:$a,tool_input:{command:$c}}' | ./guard-dispatch.sh 2>/dev/null; rc=$?
   r=$([ $rc = 2 ] && echo BLOCK || echo allow); [ "$r" = "$exp" ] || { echo "FAIL dispatch expected $exp ($agent): $*"; fail=1; }; }
-d BLOCK blairacuda:cloud-worker npx wrangler deploy;  d BLOCK cloud-worker npx wrangler deploy
-d BLOCK blairacuda:cloud-reviewer git commit -m x;    d allow blairacuda:cloud-worker git commit -m x
+d BLOCK blairacuda:worker npx wrangler deploy;            d allow worker npx wrangler deploy
+d BLOCK blairacuda:judge git commit -m x;                 d allow blairacuda:worker git commit -m x
+d BLOCK blairacuda:worker "echo prod-guard-canary";       d BLOCK blairacuda:judge "echo prod-guard-canary"
+d allow "" blairacuda-bot run a/b -- gh pr create
 d allow "" npx wrangler deploy;                           d allow general-purpose npx wrangler deploy
-d BLOCK blairacuda:cloud-worker "echo prod-guard-canary"
 [ $fail = 0 ] && echo "prod-guard: all tests passed"; exit $fail

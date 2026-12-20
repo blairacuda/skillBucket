@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Act on GitHub as the agent identity for a repo's owner, never as the owner.
+#   blairacuda-bot identity <owner/repo>          -> "<name>\t<email>" for git commits
+#   blairacuda-bot run <owner/repo> -- <cmd...>   -> run cmd with the bot's GH_TOKEN; git pushes over HTTPS as the bot
+# Owners and identities (standards/github.md):
+#   wigglewing -> machine user wiggleWingBot, token in Secrets Manager blairacuda/github/wigglewingbot (plain string)
+#   blairacuda -> GitHub App, Secrets Manager blairacuda/github/agent-app = {"app_id": "...", "private_key": "-----BEGIN..."}
+# Tokens stay in this process's environment: never printed, never written except a 0600 key file removed on exit.
+# Only the session running a skill uses this; the prod-guard blocks worker and judge agents from it.
+set -euo pipefail
+REGION="${BLAIRACUDA_SECRETS_REGION:-us-west-2}"
+die(){ echo "blairacuda-bot: $*" >&2; exit 1; }
+cmd="${1:-}"; repo="${2:-}"; [ -n "$cmd" ] && [ -n "$repo" ] || die "usage: blairacuda-bot identity|run <owner/repo> [-- cmd...]"
+owner="${repo%%/*}"; name="${repo#*/}"; owner_lc="$(printf '%s' "$owner" | tr '[:upper:]' '[:lower:]')"
+secret(){ aws secretsmanager get-secret-value --region "$REGION" --secret-id "$1" --query SecretString --output text 2>/dev/null; }
+b64url(){ openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+api(){ curl -fsS -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" "$@"; }
+
+case "$owner_lc" in
+  wigglewing)
+    kind=user
+    TOKEN="$(secret blairacuda/github/wigglewingbot || true)"
+    [ -n "$TOKEN" ] || TOKEN="$(gh auth token --user wiggleWingBot 2>/dev/null || true)"
+    [ -n "$TOKEN" ] || die "no wiggleWingBot token (Secrets Manager blairacuda/github/wigglewingbot, or gh auth login as wiggleWingBot)"
+    ;;
+  blairacuda)
+    kind=app
+    json="$(secret blairacuda/github/agent-app || true)"; [ -n "$json" ] || die "no GitHub App secret blairacuda/github/agent-app"
+    app_id="$(printf '%s' "$json" | jq -r .app_id)"
+    key="$(mktemp)"; trap 'rm -f "$key"' EXIT; chmod 600 "$key"
+    printf '%s' "$json" | jq -r .private_key > "$key"; unset json
+    now=$(date +%s)
+    hdr=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+    pl=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now-60)) $((now+540)) "$app_id" | b64url)
+    sig=$(printf '%s.%s' "$hdr" "$pl" | openssl dgst -sha256 -sign "$key" | b64url)
+    JWT="$hdr.$pl.$sig"; rm -f "$key"
+    inst=$(api -H "Authorization: Bearer $JWT" "https://api.github.com/repos/$repo/installation" | jq -r .id) \
+      || die "the GitHub App is not installed on $repo"
+    TOKEN=$(api -X POST -H "Authorization: Bearer $JWT" "https://api.github.com/app/installations/$inst/access_tokens" \
+      -d "$(jq -nc --arg r "$name" '{repositories:[$r]}')" | jq -r .token)
+    APP_SLUG=$(api -H "Authorization: Bearer $JWT" https://api.github.com/app | jq -r .slug); unset JWT
+    ;;
+  *) die "no agent identity for owner '$owner' (see standards/github.md)";;
+esac
+
+case "$cmd" in
+  identity)
+    if [ "$kind" = app ]; then login="$APP_SLUG[bot]"; else login="$(GH_TOKEN="$TOKEN" gh api user --jq .login)"; fi
+    id="$(GH_TOKEN="$TOKEN" gh api "users/$login" --jq .id)"
+    printf '%s\t%s\n' "$login" "$id+$login@users.noreply.github.com" ;;
+  run)
+    shift 2; [ "${1:-}" = "--" ] && shift; [ $# -gt 0 ] || die "nothing to run"
+    # gh uses GH_TOKEN; git gets it through gh's credential helper, with SSH remotes rewritten to HTTPS.
+    export GH_TOKEN="$TOKEN" GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=3 \
+      GIT_CONFIG_KEY_0="credential.https://github.com.helper" GIT_CONFIG_VALUE_0="" \
+      GIT_CONFIG_KEY_1="credential.https://github.com.helper" GIT_CONFIG_VALUE_1="!gh auth git-credential" \
+      GIT_CONFIG_KEY_2="url.https://github.com/.insteadOf" GIT_CONFIG_VALUE_2="git@github.com:"
+    exec "$@" ;;
+  *) die "unknown command $cmd" ;;
+esac

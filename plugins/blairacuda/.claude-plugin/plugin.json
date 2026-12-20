@@ -1,6 +1,8 @@
 {
   "name": "blairacuda",
-  "version": "2.0.0",
-  "description": "Chris Blair's studio skills: cloud-engineer (worker -> reviewer loop with prod-guard), marketing, competitive-research and social-post. Data lives in the cloudEngineer and marketing repos.",
-  "author": { "name": "Chris Blair" }
+  "version": "3.0.0",
+  "description": "Chris Blair's studio skills under one namespace. Engineering: cloud-engineer (worker -> judge -> PR as a bot -> owner approval merges), shared standards, worker/judge agents, prod-guard. Marketing: marketing, competitive-research, social-post.",
+  "author": {
+    "name": "Chris Blair"
+  }
 }

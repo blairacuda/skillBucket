@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# The default-branch rule that makes "approval merges" safe (standards/github.md). Runs as the owner (repo admin).
+#   blairacuda-protect check <owner/repo>   exit 0 if the rule and repo settings are in place, else list what's missing
+#   blairacuda-protect apply <owner/repo>   create the ruleset and turn on auto-merge; only when the owner asks
+set -euo pipefail
+cmd="${1:?check|apply}"; repo="${2:?owner/repo}"
+default="$(gh api "repos/$repo" --jq .default_branch)"
+check(){
+  local ok=0 rules repo_json
+  rules="$(gh api "repos/$repo/rules/branches/$default")"
+  repo_json="$(gh api "repos/$repo")"
+  pr="$(printf '%s' "$rules" | jq -c '[.[] | select(.type=="pull_request")] | first // empty')"
+  [ -n "$pr" ] || { echo "missing: pull request rule on $default"; ok=1; }
+  if [ -n "$pr" ]; then
+    printf '%s' "$pr" | jq -e '.parameters.required_approving_review_count >= 1' >/dev/null || { echo "missing: 1 required approval"; ok=1; }
+    printf '%s' "$pr" | jq -e '.parameters.dismiss_stale_reviews_on_push == true' >/dev/null || { echo "missing: dismiss approvals on new pushes"; ok=1; }
+    printf '%s' "$pr" | jq -e '.parameters.require_last_push_approval == true' >/dev/null || { echo "missing: approval of the latest push"; ok=1; }
+  fi
+  printf '%s' "$rules" | jq -e 'any(.[]; .type=="non_fast_forward")' >/dev/null || { echo "missing: block force-push"; ok=1; }
+  printf '%s' "$rules" | jq -e 'any(.[]; .type=="deletion")' >/dev/null || { echo "missing: block deletion"; ok=1; }
+  # A rule with bypass actors could let someone merge without approval.
+  for id in $(gh api "repos/$repo/rulesets" --jq '.[] | select(.enforcement=="active") | .id'); do
+    gh api "repos/$repo/rulesets/$id" --jq '(.bypass_actors // []) | length' | grep -qx 0 || { echo "missing: ruleset $id has bypass actors"; ok=1; }
+  done
+  printf '%s' "$repo_json" | jq -e '.allow_auto_merge == true' >/dev/null || { echo "missing: auto-merge allowed"; ok=1; }
+  printf '%s' "$repo_json" | jq -e '.allow_squash_merge == true' >/dev/null || { echo "missing: squash merge allowed"; ok=1; }
+  [ $ok = 0 ] && echo "ok: $repo $default requires the owner's approval; auto-merge allowed"
+  return $ok
+}
+case "$cmd" in
+  check) check ;;
+  apply)
+    if ! gh api "repos/$repo/rulesets" --jq '.[].name' | grep -qx "owner approval"; then
+      jq -n '{name:"owner approval", target:"branch", enforcement:"active", bypass_actors:[],
+        conditions:{ref_name:{include:["~DEFAULT_BRANCH"], exclude:[]}},
+        rules:[{type:"deletion"},{type:"non_fast_forward"},
+          {type:"pull_request", parameters:{required_approving_review_count:1, dismiss_stale_reviews_on_push:true,
+            require_last_push_approval:true, require_code_owner_review:false, required_review_thread_resolution:false}}]}' \
+      | gh api -X POST "repos/$repo/rulesets" --input - >/dev/null && echo "created ruleset 'owner approval'"
+    fi
+    gh api -X PATCH "repos/$repo" -F allow_auto_merge=true -F allow_squash_merge=true -F delete_branch_on_merge=true >/dev/null
+    check ;;
+  *) echo "usage: blairacuda-protect check|apply <owner/repo>" >&2; exit 2 ;;
+esac
