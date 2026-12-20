@@ -1,7 +1,7 @@
 {
   "name": "blairacuda",
-  "version": "3.4.0",
-  "description": "Chris Blair's studio skills under one namespace. Engineering: one shared flow (worker -> judge -> PR as a bot -> owner approval merges) run by area skills (cloud-engineer, backend-engineer, mobile-engineer, web-engineer, marketing-site, quality-engineer), area routing, shared standards, worker/judge agents, prod-guard. Issues: file-bug, file-feature (read-only investigator, filed as the bot). Marketing: marketing, competitive-research, social-post.",
+  "version": "3.5.0",
+  "description": "Chris Blair's studio skills under one namespace. Engineering: one shared flow (worker -> judge -> PR as a bot -> owner approval merges) run by area skills (cloud-engineer, backend-engineer, mobile-engineer, web-engineer, marketing-site, quality-engineer), area routing, shared standards, worker/judge agents, prod-guard. Issues: file-bug, file-feature (read-only investigator, filed as the bot). GitHub housekeeping: github (onboard, status, cleanup, land). Marketing: marketing, competitive-research, social-post.",
   "author": {
     "name": "Chris Blair"
   }
