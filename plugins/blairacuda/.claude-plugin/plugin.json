@@ -1,7 +1,7 @@
 {
   "name": "blairacuda",
-  "version": "3.2.0",
-  "description": "Chris Blair's studio skills under one namespace. Engineering: one shared flow (worker -> judge -> PR as a bot -> owner approval merges) run by area skills (cloud-engineer, …), area routing, shared standards, worker/judge agents, prod-guard. Marketing: marketing, competitive-research, social-post.",
+  "version": "3.3.0",
+  "description": "Chris Blair's studio skills under one namespace. Engineering: one shared flow (worker -> judge -> PR as a bot -> owner approval merges) run by area skills (cloud-engineer, backend-engineer, mobile-engineer, marketing-site, quality-engineer), area routing, shared standards, worker/judge agents, prod-guard. Marketing: marketing, competitive-research, social-post.",
   "author": {
     "name": "Chris Blair"
   }

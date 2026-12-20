@@ -11,7 +11,7 @@ A change without evidence is not done. Evidence is **real command output**, trim
 | Change | Minimum evidence |
 |---|---|
 | Python / SAM | `ruff format --check`, `ruff check`, `pytest --cov` (coverage per `coverage.md`); `sam validate --lint`; `sam build`; for template changes a CloudFormation **change set** against the live stack (create, describe, delete), with its resource list |
-| Expo app | `npm run typecheck`, `npm run lint`, `npm test` (coverage per `coverage.md`), `npx expo-doctor`; an EAS **preview build** (`eas build --profile preview --platform ios --non-interactive`) that finished, with its build URL |
+| Expo app | `npm run typecheck`, `npm run lint`, `npm test` (coverage per `coverage.md`), `npx expo-doctor`; an EAS **preview build** that finished, with its build URL (run by the skill's session with `blairacuda-eas` at the worker's commit, flow 1.a2; agents never run `eas`) |
 | Marketing site page | a **preview version** loaded with curl showing the change; Lighthouse (mobile) scores for each changed page; a link check over the preview |
 | Cloudflare Worker / site config | `wrangler deploy --dry-run`; a **preview version** (`wrangler versions upload --preview-alias <slug>`) loaded with curl, showing the change |
 | GitHub Actions | `actionlint` if available; every trigger and every deploy job's environment reasoned through |

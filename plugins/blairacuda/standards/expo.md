@@ -6,8 +6,8 @@
 - **Dependencies:** add with `npx expo install` (not `npm install`) so versions match the SDK. No package that needs a config plugin we don't have without saying so in the PR.
 - **Layout:** `App.tsx` at the app root; code in `src/` (`screens/`, `components/`, `hooks/`, `services/`, `utils/`); tests in `__tests__/` next to what they test, named `*.test.ts(x)`.
 - **Design system:** colours, type, spacing and components come from `@wigglewing/design-system`. No hard-coded hex colours, font sizes or spacing in app code; a missing token is a design-system change first.
-- **Scripts** every app has: `typecheck` (`tsc --noEmit`), `lint` (`expo lint`), `test` (`jest --coverage`, preset `jest-expo`).
+- **Scripts** every app has: `typecheck` (`tsc --noEmit`), `lint` (`expo lint`), `test` (`jest --coverage`, preset `jest-expo`, config in `package.json`'s `"jest"` key, not a `jest.config.*` file).
 - **Config:** secrets never in `app.json`, `eas.json` or `EXPO_PUBLIC_*` vars; anything public in `EXPO_PUBLIC_*` is treated as public. Bundle id, scheme and permissions strings are changed only when the task says so.
 - **Permissions:** every iOS permission has a usage string that says what the app does with it, in the brand's voice.
-- **EAS:** profiles `development`, `preview` (internal distribution) and `production`. Agents build only `preview`, with the Expo robot token read through the owner's SSO profile; they never build `production` or submit.
+- **EAS:** profiles `development`, `preview` (internal distribution) and `production`. Only the skill's session builds, through `blairacuda-eas`: `preview` only, with the Expo robot token read through the owner's SSO profile. Worker and judge never run `eas`; nobody in a run builds `production`, submits or publishes an update.
 - **Accessibility:** every touchable has an `accessibilityLabel` and a 44pt minimum target; text respects Dynamic Type.

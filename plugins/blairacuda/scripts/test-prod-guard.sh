@@ -46,6 +46,26 @@ t allow worker curl -X POST http://localhost:8787/api/contact -d name=x
 t allow worker curl -X POST https://ce-abc-wigglewing-site.chris.workers.dev/api/contact -F name=x
 t allow worker curl -d x https://deploy-preview-4--blairadventures.netlify.app/form
 t BLOCK reviewer curl -X DELETE https://api.github.com/repos/a/b
+# Expo / EAS: builds are the session's step (blairacuda-eas); agents only read local config
+t BLOCK worker eas build --profile preview --platform ios; t BLOCK worker npx eas-cli build --profile preview --platform ios --non-interactive
+t BLOCK worker npx --yes eas-cli@latest build -p ios;    t BLOCK worker bunx eas-cli build:list
+t BLOCK worker "cd mobile && npx eas-cli build --profile production"
+t BLOCK worker eas submit -p ios --latest;               t BLOCK worker npx eas-cli submit --profile production
+t BLOCK worker eas update --branch preview -m x;          t BLOCK worker npx eas-cli@16 update --auto
+t BLOCK worker eas credentials -p ios;                    t BLOCK worker eas secret:create --name X --value y
+t BLOCK worker eas env:create --name X --value y;         t BLOCK worker npx eas-cli env:update --name X
+t BLOCK worker eas env:pull --environment preview;        t BLOCK worker eas --non-interactive build
+t BLOCK worker npx -p eas-cli eas build --profile preview; t BLOCK worker ./node_modules/.bin/eas submit
+t BLOCK worker eas channel:edit production --branch x;    t BLOCK worker eas login
+t BLOCK worker blairacuda-eas build a/b /w/x mobile;      t BLOCK reviewer /x/bin/blairacuda-eas build a/b /w/x
+t BLOCK worker 'echo $EXPO_TOKEN';                        t BLOCK worker EXPO_TOKEN=abc eas whoami
+t BLOCK worker env EXPO_TOKEN=abc npx expo-doctor;        t BLOCK worker cat ~/.expo/state.json
+t allow worker eas config --profile preview --platform ios; t allow worker npx eas-cli --version
+t allow worker eas whoami;                                t allow worker npx expo-doctor
+t allow worker npx expo install expo-camera;              t allow worker npx expo install expo@^55.0.0 --fix
+t allow worker npx expo lint;                             t allow worker "npm run typecheck && npm test -- --coverage"
+t allow worker jq .build.preview eas.json;                t allow worker grep -n eas-cli package.json
+t allow reviewer cat eas.json;                            t allow reviewer git -C /w/x diff origin/main...HEAD -- mobile/eas.json
 t BLOCK worker "echo prod-guard-canary";                 t BLOCK reviewer "echo prod-guard-canary"
 # dispatcher: picks mode from agent_type, ignores everyone else
 d(){ exp=$1; agent=$2; shift 2; jq -n --arg c "$*" --arg a "$agent" '{agent_type:$a,tool_input:{command:$c}}' | ./guard-dispatch.sh 2>/dev/null; rc=$?
@@ -54,5 +74,6 @@ d BLOCK blairacuda:worker npx wrangler deploy;            d allow worker npx wra
 d BLOCK blairacuda:judge git commit -m x;                 d allow blairacuda:worker git commit -m x
 d BLOCK blairacuda:worker "echo prod-guard-canary";       d BLOCK blairacuda:judge "echo prod-guard-canary"
 d allow "" blairacuda-bot run a/b -- gh pr create
+d BLOCK blairacuda:judge npx eas-cli build -p ios;          d allow "" blairacuda-eas build a/b /w/x mobile
 d allow "" npx wrangler deploy;                           d allow general-purpose npx wrangler deploy
 [ $fail = 0 ] && echo "prod-guard: all tests passed"; exit $fail

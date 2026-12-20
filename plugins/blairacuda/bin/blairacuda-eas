@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# EAS preview build for the mobile area's session step (flow/engineering.md 1.a2).
+#   blairacuda-eas build <owner/repo> <worktree> [app-dir] [--profile preview]
+#     app-dir: relative to the worktree, default "." (the folder holding app.json and eas.json)
+# Builds ONLY the `preview` profile, iOS, internal distribution, at the worktree's committed HEAD.
+# Never submits, never publishes an update, never touches credentials or EAS env vars.
+# Token: an Expo robot-user token in Secrets Manager `wigglewing/expo/robot-token` (plain string), read with the
+# owner's own AWS login. It is passed only into the eas process's environment: never printed, never written.
+# Only the session running a skill uses this; the prod-guard blocks worker and judge agents from it.
+# Output (stdout): a summary block, one `KEY: value` per line:
+#   EAS_BUILD: ok|failed   REPO  COMMIT  APP_DIR  PROFILE  PLATFORM  BUILD_ID  STATUS  BUILD_PAGE  APP_VERSION  LOG
+# eas's own progress goes to the LOG file; its last 40 lines are printed when the build fails.
+# Exit 0 only when the build's status is FINISHED.
+set -euo pipefail
+REGION="${BLAIRACUDA_SECRETS_REGION:-us-west-2}"
+PROFILE="${BLAIRACUDA_AWS_PROFILE:-blairacuda}"
+SECRET_ID="wigglewing/expo/robot-token"
+die(){ echo "blairacuda-eas: $*" >&2; exit 1; }
+usage="usage: blairacuda-eas build <owner/repo> <worktree> [app-dir] [--profile preview]"
+
+cmd="${1:-}"; [ "$cmd" = build ] || die "$usage"
+repo="${2:-}"; wt="${3:-}"; [ -n "$repo" ] && [ -n "$wt" ] || die "$usage"
+shift 3; app="."
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --profile) [ "${2:-}" = preview ] || die "only the 'preview' profile is allowed (got '${2:-}'); production builds, submits and updates are the owner's"; shift 2 ;;
+    --profile=*) [ "${1#--profile=}" = preview ] || die "only the 'preview' profile is allowed (got '${1#--profile=}')"; shift ;;
+    -*) die "unknown option $1 ($usage)" ;;
+    *) [ "$app" = . ] || die "$usage"; app="$1"; shift ;;
+  esac
+done
+
+owner_lc="$(printf '%s' "${repo%%/*}" | tr '[:upper:]' '[:lower:]')"
+case "$owner_lc" in blairacuda|wigglewing) ;; *) die "no EAS builds for owner '${repo%%/*}'";; esac
+case "$app" in /*|*..*) die "app-dir must be relative to the worktree and stay inside it";; esac
+
+git -C "$wt" rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "$wt is not a git worktree"
+dir="$(cd "$wt/$app" 2>/dev/null && pwd)" || die "app dir $wt/$app does not exist"
+[ -f "$dir/eas.json" ] || die "no eas.json in $dir"
+ls "$dir"/app.json "$dir"/app.config.ts "$dir"/app.config.js >/dev/null 2>&1 || die "no app.json or app.config.* in $dir"
+jq -e '.build.preview' "$dir/eas.json" >/dev/null || die "eas.json has no build.preview profile"
+[ "$(jq -r '.build.preview.distribution // empty' "$dir/eas.json")" = internal ] \
+  || die "eas.json build.preview.distribution must be \"internal\""
+[ -d "$dir/node_modules/expo" ] || die "expo is not installed in $dir; run: npm ci --prefix \"$dir\""
+[ -z "$(git -C "$wt" status --porcelain)" ] || die "worktree has uncommitted changes; the build must match a commit"
+commit="$(git -C "$wt" rev-parse HEAD)"
+
+token="$(aws secretsmanager get-secret-value --profile "$PROFILE" --region "$REGION" --secret-id "$SECRET_ID" \
+  --query SecretString --output text 2>/dev/null)" || token=""
+if [ -z "$token" ] || [ "$token" = None ]; then
+  aws sts get-caller-identity --profile "$PROFILE" >/dev/null 2>&1 \
+    || die "AWS profile '$PROFILE' is not signed in; run: aws sso login --profile $PROFILE"
+  die "no Expo robot token in Secrets Manager '$SECRET_ID' ($REGION); the owner creates it (see the blairacuda:mobile-engineer skill, Owner setup)"
+fi
+
+log="$(mktemp "${TMPDIR:-/tmp}/blairacuda-eas.XXXXXX")"; out="$(mktemp "${TMPDIR:-/tmp}/blairacuda-eas-json.XXXXXX")"
+trap 'rm -f "$out"' EXIT
+# The token exists only in this child's environment. CI=1 keeps eas from prompting.
+rc=0
+( cd "$dir" && env EXPO_TOKEN="$token" CI=1 npx --yes eas-cli build \
+    --profile preview --platform ios --non-interactive --wait --json 2>"$log" >"$out" ) || rc=$?
+unset token
+
+summary(){ printf '%s: %s\n' "$1" "$2"; }
+summary REPO "$repo"; summary COMMIT "$commit"; summary APP_DIR "$app"; summary PROFILE preview; summary PLATFORM ios
+if jq -e 'type=="array" and length>0' "$out" >/dev/null 2>&1; then
+  b='.[0]'
+  id="$(jq -r "$b.id // empty" "$out")"
+  status="$(jq -r "$b.status // \"UNKNOWN\"" "$out")"
+  acct="$(jq -r "$b.project.ownerAccount.name // empty" "$out")"; slug="$(jq -r "$b.project.slug // empty" "$out")"
+  if [ -n "$acct" ] && [ -n "$slug" ]; then page="https://expo.dev/accounts/$acct/projects/$slug/builds/$id"
+  else page="https://expo.dev/builds/$id"; fi
+  summary BUILD_ID "$id"; summary STATUS "$status"; summary BUILD_PAGE "$page"
+  summary APP_VERSION "$(jq -r "\"\(${b}.appVersion // \"?\") (\(${b}.appBuildVersion // \"?\"))\"" "$out")"
+  summary BUILT_COMMIT "$(jq -r "$b.gitCommitHash // \"unknown\"" "$out")"
+else
+  status="NOT_STARTED"; summary STATUS "$status"
+fi
+summary LOG "$log"
+if [ "$status" = FINISHED ] && [ "$rc" = 0 ]; then summary EAS_BUILD ok; exit 0; fi
+summary EAS_BUILD failed; summary EAS_EXIT "$rc"
+echo "--- last 40 lines of the eas log ---"; tail -n 40 "$log" | grep -v -i 'EXPO_TOKEN' || true
+exit 1

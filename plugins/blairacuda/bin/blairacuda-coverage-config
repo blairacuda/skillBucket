@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Generate a repo's coverage config from its coverage-exemptions.yaml.
+
+Usage: blairacuda-coverage-config <repo-root> [--check]
+
+The only list of exemptions is <repo-root>/coverage-exemptions.yaml
+(standards/coverage.md). This script owns, and is the only writer of:
+  - Python projects (a pyproject.toml with [tool.pytest.ini_options]):
+    the [tool.coverage.run] table, between the BEGIN/END marker lines.
+  - Jest projects (a package.json with a "jest" key):
+    jest.collectCoverageFrom and jest.coveragePathIgnorePatterns.
+Exemption paths are relative to the repo root and go to the deepest project
+that contains them, with that project's folder stripped.
+
+--check writes nothing: it prints a diff and exits 1 if any file would change.
+Exit codes: 0 up to date (or written), 1 --check found changes, 2 error.
+Standard library only, so it runs on any python3 >= 3.8.
+"""
+
+import difflib
+import json
+import os
+import re
+import sys
+
+YAML = "coverage-exemptions.yaml"
+BEGIN = "# BEGIN coverage-config: generated from coverage-exemptions.yaml, do not edit"
+END = "# END coverage-config"
+SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "dist", "build", "coverage",
+             "ios", "android", ".expo", "__pycache__", ".aws-sam", ".wrangler"}
+JEST_FILES = ("jest.config.js", "jest.config.ts", "jest.config.cjs", "jest.config.mjs", "jest.config.json")
+JEST_SCOPE = ["src/**/*.{ts,tsx}", "!src/**/__tests__/**", "!src/**/*.d.ts"]
+PATH_OK = re.compile(r"^[A-Za-z0-9_.@/*?-]+$")
+DATE_OK = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def die(msg):
+    print("coverage-config: ERROR: " + msg)
+    sys.exit(2)
+
+
+def unquote(v):
+    v = v.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
+        return v[1:-1]
+    return v
+
+
+def read_exemptions(root):
+    """Parse the restricted YAML shape from coverage.md. Anything else is an error."""
+    p = os.path.join(root, YAML)
+    if not os.path.exists(p):
+        return []
+    entries, cur = [], None
+    for n, raw in enumerate(open(p, encoding="utf-8").read().splitlines(), 1):
+        line = raw.rstrip()
+        if not line.strip() or line.lstrip().startswith("#") or line.strip() == "[]":
+            continue
+        m = re.match(r"^- (path|reason|approved):\s*(.*)$", line) or re.match(r"^  (path|reason|approved):\s*(.*)$", line)
+        if not m:
+            die(f"{YAML}:{n}: expected '- path: …', '  reason: …' or '  approved: …', got: {line}")
+        if line.startswith("- "):
+            cur = {}
+            entries.append(cur)
+        elif cur is None:
+            die(f"{YAML}:{n}: field before the first '- path:'")
+        key, val = m.group(1), unquote(m.group(2))
+        if key in cur:
+            die(f"{YAML}:{n}: duplicate '{key}' in one entry")
+        cur[key] = val
+    seen = set()
+    for i, e in enumerate(entries, 1):
+        for k in ("path", "reason", "approved"):
+            if not e.get(k):
+                die(f"{YAML}: entry {i} has no '{k}'")
+        if not PATH_OK.match(e["path"]) or e["path"].startswith(("/", "./")) or ".." in e["path"]:
+            die(f"{YAML}: entry {i}: path '{e['path']}' must be repo-relative and use only letters, digits, _ . @ / - * ?")
+        if not DATE_OK.match(e["approved"]):
+            die(f"{YAML}: entry {i}: approved '{e['approved']}' must be YYYY-MM-DD")
+        if e["path"] in seen:
+            die(f"{YAML}: path '{e['path']}' listed twice")
+        seen.add(e["path"])
+    return entries
+
+
+def find_projects(root):
+    py, js = [], []
+    for d, dirs, files in os.walk(root):
+        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
+        rel = os.path.relpath(d, root).replace(os.sep, "/")
+        rel = "" if rel == "." else rel
+        for jf in JEST_FILES:
+            if jf in files:
+                die(f"{os.path.join(rel, jf) or jf}: jest config must live in package.json's \"jest\" key, not a separate file")
+        if "pyproject.toml" in files:
+            text = open(os.path.join(d, "pyproject.toml"), encoding="utf-8").read()
+            if re.search(r"^\[tool\.pytest\.ini_options\]", text, re.M):
+                py.append(rel)
+        if "package.json" in files:
+            try:
+                pkg = json.load(open(os.path.join(d, "package.json"), encoding="utf-8"))
+            except ValueError as ex:
+                die(f"{rel or '.'}/package.json: not valid JSON ({ex})")
+            if isinstance(pkg, dict) and "jest" in pkg:
+                js.append(rel)
+    return py, js
+
+
+def owner_of(path, projects):
+    best = None
+    for proj in projects:
+        if proj == "" or path.startswith(proj + "/"):
+            if best is None or len(proj) > len(best):
+                best = proj
+    return best
+
+
+def glob_to_regex(g):
+    out, i = "", 0
+    while i < len(g):
+        if g.startswith("**/", i):
+            out, i = out + "(?:.*/)?", i + 3
+        elif g.startswith("**", i):
+            out, i = out + ".*", i + 2
+        elif g[i] == "*":
+            out, i = out + "[^/]*", i + 1
+        elif g[i] == "?":
+            out, i = out + "[^/]", i + 1
+        else:
+            out, i = out + re.escape(g[i]), i + 1
+    return "^<rootDir>/" + out + "$"
+
+
+def py_block(entries):
+    lines = [BEGIN, "[tool.coverage.run]", 'source = ["src"]', "omit = ["]
+    for e in entries:
+        lines.append(f'    "{e["rel"]}",  # {e["reason"]} (approved {e["approved"]})')
+    lines += ["]", END]
+    return "\n".join(lines) + "\n"
+
+
+def py_render(text, entries, where):
+    block = py_block(entries)
+    if BEGIN in text:
+        a = text.index(BEGIN)
+        if END not in text[a:]:
+            die(f"{where}: '{BEGIN}' without '{END}'")
+        b = text.index(END, a) + len(END)
+        if text[b:b + 1] == "\n":
+            b += 1
+        outside = text[:a] + text[b:]
+        new = text[:a] + block + text[b:]
+    else:
+        outside = text
+        new = text.rstrip("\n") + "\n\n" + block
+    if re.search(r"^\[tool\.coverage\.run\]", outside, re.M):
+        die(f"{where}: has its own [tool.coverage.run] table; move its settings into [tool.coverage.report] or delete it, then re-run")
+    return new
+
+
+def js_render(text, entries):
+    pkg = json.loads(text)
+    jest = pkg["jest"]
+    want_scope = list(JEST_SCOPE)
+    want_ignore = ["/node_modules/"] + [glob_to_regex(e["rel"]) for e in entries]
+    if jest.get("collectCoverageFrom") == want_scope and jest.get("coveragePathIgnorePatterns") == want_ignore:
+        return text
+    jest["collectCoverageFrom"] = want_scope
+    jest["coveragePathIgnorePatterns"] = want_ignore
+    return json.dumps(pkg, indent=2, ensure_ascii=False) + "\n"
+
+
+def main(argv):
+    args = [a for a in argv if a != "--check"]
+    check = "--check" in argv
+    if len(args) != 1 or not os.path.isdir(args[0]):
+        print(__doc__.strip().splitlines()[2])
+        sys.exit(2)
+    root = os.path.abspath(args[0])
+    entries = read_exemptions(root)
+    py, js = find_projects(root)
+    projects = py + js
+    per = {p: [] for p in projects}
+    for e in entries:
+        proj = owner_of(e["path"], projects)
+        if proj is None:
+            die(f"exemption '{e['path']}' is not under any Python (pyproject.toml with [tool.pytest.ini_options]) or Jest (package.json with \"jest\") project")
+        e = dict(e, rel=e["path"][len(proj) + 1:] if proj else e["path"])
+        per[proj].append(e)
+    targets = [(os.path.join(p, "pyproject.toml") if p else "pyproject.toml", py_render, p) for p in py]
+    targets += [(os.path.join(p, "package.json") if p else "package.json", js_render, p) for p in js]
+    print(f"coverage-config: {len(entries)} exemptions, {len(targets)} targets")
+    changed = False
+    for rel, render, proj in sorted(targets):
+        full = os.path.join(root, rel)
+        old = open(full, encoding="utf-8").read()
+        new = render(old, per[proj], rel) if render is py_render else render(old, per[proj])
+        if new == old:
+            print(f"  {rel}: up to date")
+            continue
+        changed = True
+        if check:
+            print(f"  {rel}: would change")
+            sys.stdout.writelines(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "a/" + rel, "b/" + rel))
+        else:
+            open(full, "w", encoding="utf-8").write(new)
+            print(f"  {rel}: updated")
+    sys.exit(1 if (check and changed) else 0)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

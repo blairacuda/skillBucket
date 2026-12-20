@@ -23,6 +23,9 @@ block() {
 flat="$(printf '%s' "$cmd" | tr '\n' ' ' | tr -s ' ')"
 IFS=$'\n' read -r -d '' -a parts < <(printf '%s' "$flat" | sed -E 's/(&&|\|\||;|\|)/\n/g' && printf '\0')
 
+# Checked on the whole command, before env prefixes like `EXPO_TOKEN=x` are stripped from each part.
+printf '%s' "$flat" | grep -qE 'EXPO_TOKEN|\.expo/state\.json' && block "Expo credentials are for the skill's session only"
+
 for p in "${parts[@]}"; do
   p="$(printf '%s' "$p" | sed -E 's/^[[:space:]]+//; s/^(sudo|env [^ ]+=[^ ]+|[A-Z_]+=[^ ]+)[[:space:]]+//')"
 
@@ -57,9 +60,23 @@ for p in "${parts[@]}"; do
     printf '%s' "$p" | grep -qE 'aws +[a-z0-9-]+ +(create|delete|put|update|modify|attach|detach|remove|terminate|run|start|stop|invoke|publish|tag|untag|execute|deploy|set|add|associate|disassociate|reboot|restore|enable|disable|admin|reset|rotate|import|register|deregister|revoke|authorize|change|copy|replace|upload|send)' && block "AWS write API"
   fi
 
+  # --- Expo / EAS -----------------------------------------------------------
+  # EAS builds are a session step (blairacuda-eas, flow 1.a2). Agents may only read local config.
+  # Matches `eas …`, `npx [-y] eas-cli[@v] …`, `bunx`/`pnpm dlx`/`yarn [dlx]`/`npm exec` forms and paths to the binary.
+  if printf '%s' "$p" | grep -qE '^((npx|bunx)( +(-y|--yes))? +|pnpm +(dlx|exec) +|yarn +(dlx +)?|npm +exec +(--yes +)?(-- +)?)?([^ ]*/)?(eas|eas-cli(@[^ ]+)?)( |$)'; then
+    sub="$(printf '%s' "$p" | sed -E 's/^((npx|bunx)( +(-y|--yes))? +|pnpm +(dlx|exec) +|yarn +(dlx +)?|npm +exec +(--yes +)?(-- +)?)?([^ ]*\/)?(eas|eas-cli(@[^ ]+)?)//' \
+      | tr ' ' '\n' | grep -vE '^(-.*)?$' | head -n 1)"
+    printf '%s' "$sub" | grep -qE '^(config|diagnostics|whoami|help)$' && continue
+    [ -z "$sub" ] && printf '%s' "$p" | grep -qE -- '(^| )(--version|-v|--help|-h)( |$)' && continue
+    block "eas ${sub:-command}: EAS builds, submits, updates, credentials and env are for the skill's session only (blairacuda-eas)"
+  fi
+  # Other launch forms (`npx -p eas-cli eas build`, `node …/eas submit`): block on the subcommand anywhere.
+  printf '%s' "$p" | grep -qE '(^|/| )(eas|eas-cli(@[^ ]+)?) +((-[^ ]+ +)*)(build|submit|update|credentials|secret|env|channel|branch|deploy|workflow|device|metadata|project|init|login|logout|webhook|account|upload)([: ]|$)' \
+    && block "EAS write: builds, submits, updates, credentials and env are for the skill's session only (blairacuda-eas)"
+
   # --- Credentials ---------------------------------------------------------
   # Only the session running the skill acts as the bot; agents never touch tokens or repo rules.
-  printf '%s' "$p" | grep -qE '(^|/| )blairacuda-(bot|protect)( |$)' && block "bot credentials and repo rules are for the skill's session only"
+  printf '%s' "$p" | grep -qE '(^|/| )blairacuda-(bot|protect|eas)( |$)' && block "bot credentials, EAS builds and repo rules are for the skill's session only"
   printf '%s' "$p" | grep -qE '(^| )gh +auth +(token|login|switch|refresh|setup-git)' && block "GitHub credentials"
   printf '%s' "$p" | grep -qE 'GH_TOKEN|GITHUB_TOKEN' && block "GitHub tokens"
 

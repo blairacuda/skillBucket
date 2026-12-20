@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Fail if any added or changed line under the source dir is not executed by the tests.
+
+Usage (run from the directory pytest runs in, e.g. the repo root or backend/):
+    git diff --relative -U0 "$BASE"...HEAD -- '*.py' \
+      | blairacuda-changed-coverage <coverage.json> <source dir, e.g. src>
+
+<coverage.json> is pytest-cov's `--cov-report=json:<file>` output from the same directory.
+Prints each uncovered changed line as path:line (or "path: not measured by coverage")
+and exits 1, or prints "OK: ..." and exits 0. Lines coverage doesn't count as executable
+(blank lines, comments, docstrings) are never reported.
+"""
+
+import json
+import re
+import sys
+
+
+def main() -> int:
+    cov = json.load(open(sys.argv[1]))["files"]
+    src = sys.argv[2].rstrip("/") + "/"
+    path, bad = None, []
+    for line in sys.stdin:
+        if line.startswith("+++ "):
+            p = line[4:].strip()
+            path = p[2:] if p.startswith("b/") else None
+            if path and path.endswith(".py") and path.startswith(src) and path not in cov:
+                bad.append(f"{path}: not measured by coverage")
+            continue
+        m = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)
+        if m and path in cov:
+            start, count = int(m[1]), int(m[2] or 1)
+            missing = set(cov[path]["missing_lines"])
+            bad += [f"{path}:{i}" for i in range(start, start + count) if i in missing]
+    print("\n".join(bad) if bad else f"OK: every changed line in {src} is covered")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

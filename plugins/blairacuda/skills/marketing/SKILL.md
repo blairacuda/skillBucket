@@ -27,7 +27,7 @@ Use `--brand` if given. Otherwise, if the current directory is inside a brand's 
 - Visual work (colors, fonts, templates, logos) uses the `wigglewing-design-system` skill and the design-system repo. Don't invent visual rules here.
 - Research and competitor questions: use the `blairacuda:competitive-research` skill.
 - Posts: use the `blairacuda:social-post` skill.
-- Website changes that deploy: hand off to the `blairacuda:cloud-engineer` skill.
+- Website changes: page content, copy, images and SEO go to the `blairacuda:marketing-site` skill; how the site runs (config, headers, DNS, CI) goes to `blairacuda:cloud-engineer`.
 - If a standard doesn't cover the question, say so, give a recommendation, and offer to add it to the standard. Don't quietly invent policy.
 
 ## 4. Save the result where it belongs
