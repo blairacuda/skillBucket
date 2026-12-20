@@ -57,7 +57,8 @@ task (or PR follow-up)
 ```
 | Repo owner | Agent acts as | Credentials |
 |---|---|---|
-| `wigglewing` | `wiggleWingBot` | Secrets Manager `blairacuda/github/wigglewingbot` (falls back to `gh auth token --user wiggleWingBot`) |
-| `blairacuda` | `blairacudabot[bot]` GitHub App (slug `blairacudabot`) | Secrets Manager `blairacuda/github/agent-app` (`{"app_id", "private_key"}`) |
+| `blairacuda`, `wigglewing` | `blairacudabot[bot]` GitHub App (slug `blairacudabot`, public, installed on both) | Secrets Manager `blairacuda/github/agent-app` (`{"app_id", "private_key"}`), read with the `blairacuda` AWS SSO profile (`aws sso login --profile blairacuda`) |
+
+App permissions: Contents, Pull requests, Issues, Workflows read and write; Metadata, Actions read-only; no Administration.
 
 Auto-merge is only switched on where `blairacuda-protect check <owner/repo>` passes. `blairacuda-protect apply <owner/repo>` (run as the owner) adds the ruleset: 1 approval, approvals dismissed on push, latest push must be approved, no force-push or deletion, no bypass. After that nobody, including the owner, pushes straight to `main`.
