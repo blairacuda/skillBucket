@@ -1,36 +1,95 @@
 #!/usr/bin/env python3
 """Fail if any added or changed line under the source dir is not executed by the tests.
 
-Usage (run from the directory pytest runs in, e.g. the repo root or backend/):
+Usage (run from the project folder the tests run in, e.g. backend/ or the Worker folder):
     git diff --relative -U0 "$BASE"...HEAD -- '*.py' \
       | blairacuda-changed-coverage <coverage.json> <source dir, e.g. src>
+    git diff --relative -U0 "$BASE"...HEAD -- '*.ts' '*.tsx' '*.js' '*.jsx' \
+      | blairacuda-changed-coverage <coverage-final.json> src
 
-<coverage.json> is pytest-cov's `--cov-report=json:<file>` output from the same directory.
+<coverage.json> is one of, detected by its shape:
+  - pytest-cov's `--cov-report=json:<file>` output (top-level "files" and "totals").
+    Checks changed .py files.
+  - istanbul's coverage-final.json (one object per file with "statementMap" and "s"),
+    written by vitest (`--coverage.reporter=json`, provider istanbul) and jest
+    (`--coverageReporters=json`). Absolute paths in it are made relative to the current
+    directory. A line is executable when a statement starts on it and missed when every
+    statement starting on it ran 0 times (istanbul's own line metric). Checks changed
+    .ts/.tsx/.js/.jsx/.mts/.cts/.mjs/.cjs files, except tests (__tests__/, *.test.*,
+    *.spec.*) and *.d.ts.
 Prints each uncovered changed line as path:line (or "path: not measured by coverage")
 and exits 1, or prints "OK: ..." and exits 0. Lines coverage doesn't count as executable
-(blank lines, comments, docstrings) are never reported.
+(blank lines, comments, docstrings, types) are never reported. Exit 2 on bad usage or input.
 """
 
 import json
+import os
 import re
 import sys
 
+JS_EXT = (".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs")
+JS_TEST = re.compile(r"(^|/)__tests__/|\.(test|spec)\.[^/]+$|\.d\.[cm]?ts$")
+
+
+def die(msg):
+    print("changed-coverage: ERROR: " + msg)
+    sys.exit(2)
+
+
+def from_pytest(data):
+    """{path: set of missed lines}, and which changed files to expect in it."""
+    missed = {p: set(f["missing_lines"]) for p, f in data["files"].items()}
+    return missed, lambda p: p.endswith(".py")
+
+
+def from_istanbul(data):
+    cwd = os.path.realpath(os.getcwd())
+    missed = {}
+    for key, f in data.items():
+        p = f.get("path", key)
+        if os.path.isabs(p):
+            p = os.path.relpath(os.path.realpath(p), cwd)
+        p = p.replace(os.sep, "/")
+        hits = {}
+        for sid, loc in f["statementMap"].items():
+            line = loc["start"]["line"]
+            hits[line] = max(hits.get(line, 0), f["s"].get(sid, 0))
+        missed[p] = {line for line, n in hits.items() if n == 0}
+    return missed, lambda p: p.endswith(JS_EXT) and not JS_TEST.search(p)
+
+
+def load(path):
+    try:
+        data = json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError) as ex:
+        die(f"{path}: {ex}")
+    if isinstance(data, dict) and isinstance(data.get("files"), dict) and "totals" in data:
+        return from_pytest(data)
+    if isinstance(data, dict) and all(isinstance(v, dict) and "statementMap" in v and "s" in v for v in data.values()):
+        return from_istanbul(data)
+    die(f"{path}: neither pytest-cov JSON (\"files\" and \"totals\") nor istanbul coverage-final.json")
+
 
 def main() -> int:
-    cov = json.load(open(sys.argv[1]))["files"]
+    if len(sys.argv) != 3:
+        print(__doc__.strip().splitlines()[2])
+        print(__doc__.strip().splitlines()[3])
+        print(__doc__.strip().splitlines()[4])
+        return 2
+    cov, wanted = load(sys.argv[1])
     src = sys.argv[2].rstrip("/") + "/"
     path, bad = None, []
     for line in sys.stdin:
         if line.startswith("+++ "):
             p = line[4:].strip()
             path = p[2:] if p.startswith("b/") else None
-            if path and path.endswith(".py") and path.startswith(src) and path not in cov:
+            if path and wanted(path) and path.startswith(src) and path not in cov:
                 bad.append(f"{path}: not measured by coverage")
             continue
         m = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)
         if m and path in cov:
             start, count = int(m[1]), int(m[2] or 1)
-            missing = set(cov[path]["missing_lines"])
+            missing = cov[path]
             bad += [f"{path}:{i}" for i in range(start, start + count) if i in missing]
     print("\n".join(bad) if bad else f"OK: every changed line in {src} is covered")
     return 1 if bad else 0

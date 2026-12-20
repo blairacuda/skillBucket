@@ -4,7 +4,8 @@
 Usage: python3 smell-scan.py <project-dir>
 
 A project is a folder with pyproject.toml/requirements-dev.txt and tests/ (Python)
-or a package.json (Jest, tests in __tests__/ as *.test.ts(x)).
+or a package.json (Jest or Vitest: test files *.test.* or *.spec.* with a
+.ts/.tsx/.js/.jsx/.mts/.mjs extension, anywhere outside node_modules).
 Prints one line per finding, sorted:  <smell>\t<path:line>\t<detail>
 then a last line:  smell-scan: <n> findings in <m> test files
 Paths are relative to <project-dir>. Always exits 0 unless the folder is missing (2).
@@ -25,6 +26,7 @@ PY_ASSERTISH = re.compile(r"pytest\.raises|pytest\.warns|\.assert_\w*\(|\bassert
 JS_SKIP = re.compile(r"\b(?:it|test|describe)\.(?:skip|only|todo)\(|\bx(?:it|test|describe)\(|\bf(?:it|describe)\(")
 JS_SLEEP = re.compile(r"\bsetTimeout\(|\bwaitForTimeout\(")
 JS_TEST = re.compile(r"(?m)^\s*(?:it|test)(?:\.each\([^)]*\))?\(\s*(['\"`])(.*?)\1")
+JS_TEST_FILE = re.compile(r"\.(?:test|spec)\.[cm]?[jt]sx?$")
 PRAGMA = re.compile(r"pragma: no cover|istanbul ignore|c8 ignore|v8 ignore")
 
 
@@ -96,8 +98,8 @@ def scan_js_file(path, rel, out):
             ms = int(next(g for g in re.search(r"jest\.setTimeout\(\s*(\d+)|testTimeout\s*:\s*(\d+)", line).groups() if g))
             if ms > 5000:
                 out.append(("slow-timeout", f"{rel}:{n}", line.strip()))
-    subject = re.sub(r"\.test\.tsx?$", "", os.path.basename(path))
-    mock_self = re.compile(r"jest\.mock\(\s*['\"](?:[^'\"]*/)?" + re.escape(subject) + r"['\"]")
+    subject = JS_TEST_FILE.sub("", os.path.basename(path))
+    mock_self = re.compile(r"(?:jest|vi)\.mock\(\s*['\"](?:[^'\"]*/)?" + re.escape(subject) + r"['\"]")
     for n, line in enumerate(lines, 1):
         if mock_self.search(line):
             out.append(("mocks-subject", f"{rel}:{n}", line.strip()))
@@ -121,12 +123,12 @@ def main(argv):
     for path in walk(root, lambda f: (f.startswith("test_") and f.endswith(".py")) or f == "conftest.py"):
         files += os.path.basename(path).startswith("test_")
         scan_py_file(root, path, os.path.relpath(path, root), out)
-    for path in walk(root, lambda f: re.search(r"\.test\.tsx?$", f) is not None):
+    for path in walk(root, lambda f: JS_TEST_FILE.search(f) is not None):
         files += 1
         scan_js_file(path, os.path.relpath(path, root), out)
     src = os.path.join(root, "src")
     if os.path.isdir(src):
-        for path in walk(src, lambda f: f.endswith((".py", ".ts", ".tsx", ".js")) and not re.search(r"\.test\.tsx?$", f)):
+        for path in walk(src, lambda f: f.endswith((".py", ".ts", ".tsx", ".js", ".jsx", ".mts", ".mjs")) and not JS_TEST_FILE.search(f)):
             for n, line in enumerate(open(path, encoding="utf-8", errors="replace"), 1):
                 if PRAGMA.search(line):
                     out.append(("coverage-pragma", f"{os.path.relpath(path, root)}:{n}", line.strip()))

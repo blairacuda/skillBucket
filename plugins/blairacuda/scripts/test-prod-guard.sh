@@ -75,5 +75,8 @@ d BLOCK blairacuda:judge git commit -m x;                 d allow blairacuda:wor
 d BLOCK blairacuda:worker "echo prod-guard-canary";       d BLOCK blairacuda:judge "echo prod-guard-canary"
 d allow "" blairacuda-bot run a/b -- gh pr create
 d BLOCK blairacuda:judge npx eas-cli build -p ios;          d allow "" blairacuda-eas build a/b /w/x mobile
+d BLOCK blairacuda:investigator "echo prod-guard-canary"; d BLOCK blairacuda:investigator git -C /w/x commit -m x
+d BLOCK blairacuda:investigator gh issue create --repo a/b --title x; d BLOCK blairacuda:investigator aws dynamodb scan --table-name t
+d allow blairacuda:investigator git -C /w/x log -S foo --oneline -5; d allow blairacuda:investigator aws logs filter-log-events --log-group-name g --filter-pattern x
 d allow "" npx wrangler deploy;                           d allow general-purpose npx wrangler deploy
 [ $fail = 0 ] && echo "prod-guard: all tests passed"; exit $fail
